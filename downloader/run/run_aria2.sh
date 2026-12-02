@@ -10,6 +10,20 @@ if ! [[ "$RPCPORT" =~ ^[0-9]+$ ]] || [ "$RPCPORT" -lt 1 ] || [ "$RPCPORT" -gt 65
   exit 1
 fi
 
+if [ "${RPCSECRET:-}" = "TEST123" ]; then
+  echo "Error: RPCSECRET='TEST123' is an insecure default and is rejected." >&2
+  echo "Set a strong RPCSECRET in .env or leave RPCSECRET empty to auto-generate one." >&2
+  exit 1
+fi
+
+if [ -z "${RPCSECRET:-}" ]; then
+  RPCSECRET="$(python3 -c 'import secrets; print(secrets.token_hex(16))')"
+  echo "========================================================================"
+  echo "Generated random RPCSECRET for this session: ${RPCSECRET}"
+  echo "Set RPCSECRET in .env to persist a custom secret across restarts."
+  echo "========================================================================"
+fi
+
 TORSERVNUM="${TORSERVNUM:-50}"
 echo "Generating V2Ray config based on TORSERVNUM=${TORSERVNUM}..."
 

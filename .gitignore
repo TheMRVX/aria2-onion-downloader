@@ -1,3 +1,4 @@
+.env
 downloader/data/*		# Don't leak your downloads to GH
 !downloader/data/.gitignore
 **/privoxy*.conf	# Generated on runtime
