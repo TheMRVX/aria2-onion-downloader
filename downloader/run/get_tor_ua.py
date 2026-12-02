@@ -7,24 +7,29 @@ This script fetches the default branch of the Tor Browser GitLab repository,
 retrieves the latest milestone version, and constructs a User-Agent string
 based on the values found in the repository. It then updates aria2.conf with the new User-Agent string.
 """
-import urllib.request
 import json
 import re
 import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+GITLAB_HOST = 'https://gitlab.torproject.org'
+PROJECT_PATH = 'tpo/applications/tor-browser'
+REQUEST_TIMEOUT = 15
 
 hdrs = {
   'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
-  'Accept-Encoding': 'gzip, deflate, br'
 }
 
-url_base = 'https://gitlab.torproject.org/tpo/applications/tor-browser'
-project_path_encoded = urllib.parse.quote_plus('tpo/applications/tor-browser')
-api_url = f'https://gitlab.torproject.org/api/v4/projects/{project_path_encoded}'
+url_base = f'{GITLAB_HOST}/{PROJECT_PATH}'
+project_path_encoded = urllib.parse.quote_plus(PROJECT_PATH)
+api_url = f'{GITLAB_HOST}/api/v4/projects/{project_path_encoded}'
 
 branch = None
 
 try:
-    with urllib.request.urlopen(urllib.request.Request(method='GET', url=api_url, headers=hdrs)) as response:
+    with urllib.request.urlopen(urllib.request.Request(method='GET', url=api_url, headers=hdrs), timeout=REQUEST_TIMEOUT) as response:
         if response.status == 200:
             project_data = json.load(response)
             branch = project_data.get('default_branch')
@@ -51,7 +56,7 @@ print(f"Successfully fetched default branch: {branch}")
 # this logic comes from ./build/moz.configure/init.configure
 try:
     milestone_url = url_base + '/-/raw/' + branch + '/config/milestone.txt'
-    with urllib.request.urlopen(urllib.request.Request(method='GET', url=milestone_url, headers=hdrs)) as response:
+    with urllib.request.urlopen(urllib.request.Request(method='GET', url=milestone_url, headers=hdrs), timeout=REQUEST_TIMEOUT) as response:
       milestone_lines = [l.decode().strip() for l in response.readlines()]
       last_milestone_line = next((line for line in reversed(milestone_lines) if line), None)
 
@@ -64,7 +69,7 @@ try:
           sys.exit(1)
 
     rfph_url = url_base + '/-/raw/' + branch + '/toolkit/components/resistfingerprinting/nsRFPService.h'
-    with urllib.request.urlopen(urllib.request.Request(method='GET', url=rfph_url, headers=hdrs)) as response:
+    with urllib.request.urlopen(urllib.request.Request(method='GET', url=rfph_url, headers=hdrs), timeout=REQUEST_TIMEOUT) as response:
       rfph_raw = response.read().decode()
       spoofed_ua_os_lines = [ l for l in rfph_raw.splitlines() if '#  define SPOOFED_UA_OS' in l]
       gecko_trail_lines = [ l for l in rfph_raw.splitlines() if '#define LEGACY_UA_GECKO_TRAIL' in l]
