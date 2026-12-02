@@ -32,8 +32,8 @@ RUN apk add --no-cache \
       util-macros \
       zlib-dev
 
-COPY --chmod=755 install-release.sh /home/
-RUN V2RAY_VERSION="${V2RAY_VERSION}" /home/install-release.sh
+COPY install-release.sh /home/
+RUN chmod 755 /home/install-release.sh && V2RAY_VERSION="${V2RAY_VERSION}" /home/install-release.sh
 
 COPY *.patch /home/
 WORKDIR /home/aria2

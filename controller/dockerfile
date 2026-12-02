@@ -1,10 +1,8 @@
-FROM alpine:latest
+FROM alpine:3.21
 
 LABEL maintainer="sn0b4ll"
 
-RUN apk add --update --no-cache bash nginx
-
-# RUN wget https://github.com/mayswind/AriaNg-DailyBuild/archive/master.zip
+# hadolint ignore=DL3018
+RUN apk add --no-cache nginx
 
 CMD ["nginx", "-c", "/conf/nginx.conf", "-g", "daemon off;"]
-
