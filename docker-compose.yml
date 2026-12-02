@@ -38,5 +38,4 @@ services:
     volumes:
       - ./controller/conf:/conf
       - ./controller/logs:/logs
-      - ./controller/www:/var/www
 

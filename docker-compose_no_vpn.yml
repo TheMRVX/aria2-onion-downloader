@@ -16,10 +16,13 @@ services:
 
   controller:
     build: controller
+    depends_on:
+      - downloader
+    environment:
+      - ARIA2_RPC_UPSTREAM=downloader:6800
     volumes:
       - ./controller/conf:/conf
       - ./controller/logs:/logs
-      - ./controller/www:/var/www
     ports:
       - 127.0.0.1:8080:8080
 
