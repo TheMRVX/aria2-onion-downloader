@@ -1,4 +1,11 @@
-# downloader/data/*		# Don't leak your downloads to GH
+.env
+downloader/data/*
+!downloader/data/.gitignore
 **/privoxy*.conf	# Generated on runtime
 downloader/log/*
+controller/logs/*
 downloader/conf/aria2.session
+downloader/conf/torrc
+downloader/conf/aria2_input_from_conf.txt
+__pycache__/
+*.pyc

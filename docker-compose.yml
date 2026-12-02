@@ -1,40 +1,50 @@
 services:
   gluetun:
-    image: qmcgaw/gluetun
+    image: qmcgaw/gluetun:v3
+    restart: unless-stopped
     cap_add:
       - NET_ADMIN
     environment:
-    #Go Here For Adding VPN Environment Variables https://github.com/qdm12/gluetun
+      # Go here for VPN environment variables: https://github.com/qdm12/gluetun
       - VPN_SERVICE_PROVIDER=PROVIDER
       - OPENVPN_USER=USERNAME
       - OPENVPN_PASSWORD=PASSWORD
       - SERVER_COUNTRIES=COUNTRY
+    # Ports are published on gluetun because downloader and controller use
+    # network_mode: "service:gluetun" to enforce the VPN kill-switch.
     ports:
       - 127.0.0.1:6800:6800
       - 127.0.0.1:8080:8080
 
   downloader:
     build: downloader
+    restart: unless-stopped
     depends_on:
       gluetun:
         condition: service_healthy
     environment:
       - RPCPORT=6800
-      - RPCSECRET=TEST123
+      - RPCSECRET=${RPCSECRET:-}
       - TORSERVNUM=50
       - GETTORUA=true
+      - TOR_BOOTSTRAP_TIMEOUT=180
     volumes:
       - ./downloader/conf:/conf
       - ./downloader/log:/log
       - ./downloader/run:/run
       - ./downloader/data:/data
     network_mode: "service:gluetun"
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x aria2c >/dev/null && pgrep -x v2ray >/dev/null && pgrep -x tor >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
   controller:
     build: controller
+    restart: unless-stopped
     network_mode: "service:gluetun"
     volumes:
       - ./controller/conf:/conf
       - ./controller/logs:/logs
-      - ./controller/www:/var/www
-

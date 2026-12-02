@@ -1,27 +1,36 @@
 services:
   downloader:
     build: downloader
+    restart: unless-stopped
     environment:
       - RPCPORT=6800
-      - RPCSECRET=TEST123
+      - RPCSECRET=${RPCSECRET:-}
       - TORSERVNUM=50
       - GETTORUA=true
+      - TOR_BOOTSTRAP_TIMEOUT=180
     volumes:
       - ./downloader/conf:/conf
       - ./downloader/log:/log
       - ./downloader/run:/run
       - ./downloader/data:/data
-        # network_mode: host
     ports:
       - 127.0.0.1:6800:6800
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -x aria2c >/dev/null && pgrep -x v2ray >/dev/null && pgrep -x tor >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
 
   controller:
     build: controller
-    # network_mode: host
+    restart: unless-stopped
+    depends_on:
+      - downloader
+    environment:
+      - ARIA2_RPC_UPSTREAM=downloader:6800
     volumes:
       - ./controller/conf:/conf
       - ./controller/logs:/logs
-      - ./controller/www:/var/www
     ports:
       - 127.0.0.1:8080:8080
-
