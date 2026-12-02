@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run ShellCheck
+        run: docker run --rm -v "$PWD:/mnt" -w /mnt koalaman/shellcheck:stable downloader/run/run_aria2.sh downloader/install-release.sh
+
+      - name: Check Python syntax
+        run: python3 -m py_compile downloader/run/get_tor_ua.py
+
+      - name: Run Hadolint (downloader)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: downloader/dockerfile
+          failure-threshold: warning
+
+      - name: Run Hadolint (controller)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: controller/dockerfile
+          failure-threshold: warning
+
+      - name: Validate Docker Compose files
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose_no_vpn.yml config -q
+
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build controller image and test nginx config
+        run: |
+          docker build -t aria2-onion-controller:ci -f controller/dockerfile controller/
+          docker run --rm -v "$PWD/controller/conf:/conf" aria2-onion-controller:ci nginx -t -c /conf/nginx.conf
+
+      - name: Verify aria2 patches apply cleanly to pinned commit
+        run: |
+          ARIA2_COMMIT=9e7273583f83e881e3ec067b523ba88724088d2f
+          git init /tmp/aria2-check
+          git -C /tmp/aria2-check remote add origin https://github.com/aria2/aria2.git
+          git -C /tmp/aria2-check fetch --depth 1 origin "$ARIA2_COMMIT"
+          git -C /tmp/aria2-check checkout --detach FETCH_HEAD
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/HttpSkipResponseCommand.cc < downloader/500retry.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/DownloadCommand.cc < downloader/slowretry.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/OptionHandlerFactory.cc < downloader/removeconnlimit.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/SocketBuffer.cc < downloader/connclosed.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/HttpRequest.cc < downloader/useragentsort.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/GZipDecodingStreamFilter.cc < downloader/deflateraw.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/GZipDecodingStreamFilter.h < downloader/deflateraw2.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/HttpServerBodyCommand.cc < downloader/highcpurpc.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/HttpHeaderProcessor.cc < downloader/emptyheadervalue.patch
+          patch --dry-run --fuzz=0 /tmp/aria2-check/src/util.cc < downloader/cdfix.patch
