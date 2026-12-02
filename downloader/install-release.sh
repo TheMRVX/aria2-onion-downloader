@@ -2,6 +2,8 @@
 
 set -euo pipefail
 
+V2RAY_VERSION="${V2RAY_VERSION:-v5.53.0}"
+
 # Identify architecture
 case "$(uname -m)" in
     'i386' | 'i686')
@@ -58,7 +60,7 @@ TMP_DIRECTORY="$(mktemp -d)/"
 trap 'rm -rf "$TMP_DIRECTORY"' EXIT
 
 ZIP_FILE="${TMP_DIRECTORY}v2ray-linux-${MACHINE}.zip"
-DOWNLOAD_LINK="https://github.com/v2fly/v2ray-core/releases/latest/download/v2ray-linux-${MACHINE}.zip"
+DOWNLOAD_LINK="https://github.com/v2fly/v2ray-core/releases/download/${V2RAY_VERSION}/v2ray-linux-${MACHINE}.zip"
 
 download_v2ray() {
     curl -fsSL -H 'Cache-Control: no-cache' -o "$ZIP_FILE" "$DOWNLOAD_LINK" || {
@@ -106,7 +108,7 @@ information() {
     echo 'installed: /usr/local/bin/v2ray'
     echo 'installed: /usr/local/lib/v2ray/geoip.dat'
     echo 'installed: /usr/local/lib/v2ray/geosite.dat'
-    echo "info: V2Ray is installed."
+    echo "info: V2Ray ${V2RAY_VERSION} is installed."
 }
 
 main() {

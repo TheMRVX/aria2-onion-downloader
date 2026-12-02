@@ -1,19 +1,97 @@
-FROM alpine:latest
+FROM alpine:3.21 AS builder
+
+ARG ARIA2_COMMIT=9e7273583f83e881e3ec067b523ba88724088d2f
+ARG V2RAY_VERSION=v5.53.0
+ARG CREATORRC_COMMIT=26fe53f923163574da1459512d16d69a52139ab7
+ARG CREATORRC_PY_SHA256=e98ccf921d56f24fcf3284d678cb9f1e85ce94fbf1e70f0d85a67fc7b6d4d7d7
+ARG GUARD_RESOLVER_PY_SHA256=fe48ddb911c20ec79c50437828a0d04aa4387b00a2aa617a04bf72425be95bcf
+
+SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
+
+# hadolint ignore=DL3018
+RUN apk add --no-cache \
+      autoconf \
+      automake \
+      bash \
+      build-base \
+      c-ares-dev \
+      ca-certificates \
+      cppunit-dev \
+      curl \
+      gettext-dev \
+      git \
+      gmp-dev \
+      gnutls-dev \
+      libssh2-dev \
+      libtool \
+      libxml2-dev \
+      nettle-dev \
+      patch \
+      sqlite-dev \
+      unzip \
+      util-macros \
+      zlib-dev
+
+COPY --chmod=755 install-release.sh /home/
+RUN V2RAY_VERSION="${V2RAY_VERSION}" /home/install-release.sh
+
+COPY *.patch /home/
+WORKDIR /home/aria2
+RUN git init . \
+    && git remote add origin https://github.com/aria2/aria2.git \
+    && git fetch --depth 1 origin "${ARIA2_COMMIT}" \
+    && git checkout --detach FETCH_HEAD \
+    && patch --fuzz=0 src/HttpSkipResponseCommand.cc < /home/500retry.patch \
+    && patch --fuzz=0 src/DownloadCommand.cc < /home/slowretry.patch \
+    && patch --fuzz=0 src/OptionHandlerFactory.cc < /home/removeconnlimit.patch \
+    && patch --fuzz=0 src/SocketBuffer.cc < /home/connclosed.patch \
+    && patch --fuzz=0 src/HttpRequest.cc < /home/useragentsort.patch \
+    && patch --fuzz=0 src/GZipDecodingStreamFilter.cc < /home/deflateraw.patch \
+    && patch --fuzz=0 src/GZipDecodingStreamFilter.h < /home/deflateraw2.patch \
+    && patch --fuzz=0 src/HttpServerBodyCommand.cc < /home/highcpurpc.patch \
+    && patch --fuzz=0 src/HttpHeaderProcessor.cc < /home/emptyheadervalue.patch \
+    && patch --fuzz=0 src/util.cc < /home/cdfix.patch \
+    && autoreconf -i \
+    && ./configure \
+    && make -j"$(nproc)" \
+    && make install
+
+RUN mkdir -p /home/creatorrc \
+    && curl -fsSL --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/hephaest0s/creatorrc/${CREATORRC_COMMIT}/creatorrc.py" -o /home/creatorrc/creatorrc.py \
+    && curl -fsSL --retry 3 --retry-delay 2 "https://raw.githubusercontent.com/hephaest0s/creatorrc/${CREATORRC_COMMIT}/guard_country_resolver.py" -o /home/creatorrc/guard_country_resolver.py \
+    && echo "${CREATORRC_PY_SHA256}  /home/creatorrc/creatorrc.py" | sha256sum -c - \
+    && echo "${GUARD_RESOLVER_PY_SHA256}  /home/creatorrc/guard_country_resolver.py" | sha256sum -c -
+
+FROM alpine:3.21
 
 LABEL maintainer="sn0b4ll"
 
-COPY *.patch /home/
+# hadolint ignore=DL3018
+RUN apk add --no-cache \
+      bash \
+      c-ares \
+      ca-certificates \
+      curl \
+      gettext-libs \
+      gmp \
+      gnutls \
+      libgcc \
+      libssh2 \
+      libstdc++ \
+      libxml2 \
+      nettle \
+      py3-stem \
+      python3 \
+      sqlite-libs \
+      tini \
+      tor \
+      tzdata \
+      zlib
 
-COPY --chmod=755 install-release.sh /home/
+COPY --from=builder /usr/local/bin/aria2c /usr/local/bin/aria2c
+COPY --from=builder /usr/local/bin/v2ray /usr/local/bin/v2ray
+COPY --from=builder /usr/local/lib/v2ray /usr/local/lib/v2ray
+COPY --from=builder /home/creatorrc /home/creatorrc
 
-RUN apk add --update --no-cache bash tor tzdata vim autoconf build-base git libgcc gmp libtool gnutls gnutls-dev nettle libssh2 libssh2-dev ca-certificates c-ares c-ares-dev libxml2 libxml2-dev sqlite-libs sqlite-dev automake cppunit cppunit-dev util-macros gettext gettext-dev zlib zlib-dev curl unzip \
-&& /home/install-release.sh && git clone https://github.com/aria2/aria2.git /home/aria2 && patch /home/aria2/src/HttpSkipResponseCommand.cc < /home/500retry.patch && patch /home/aria2/src/DownloadCommand.cc < /home/slowretry.patch && patch /home/aria2/src/OptionHandlerFactory.cc < /home/removeconnlimit.patch \ 
-&& patch /home/aria2/src/SocketBuffer.cc < /home/connclosed.patch && patch /home/aria2/src/HttpRequest.cc < /home/useragentsort.patch && patch /home/aria2/src/GZipDecodingStreamFilter.cc < /home/deflateraw.patch && patch /home/aria2/src/GZipDecodingStreamFilter.h < /home/deflateraw2.patch && patch /home/aria2/src/HttpServerBodyCommand.cc < /home/highcpurpc.patch && patch /home/aria2/src/HttpHeaderProcessor.cc < /home/emptyheadervalue.patch && patch /home/aria2/src/util.cc < /home/cdfix.patch \
-&& rm -f /home/*.patch && rm -f /home/install-release.sh \
-&& cd /home/aria2 && autoreconf -i && ./configure && make -j`nproc` && make install && rm -rf /home/aria2 \
-&& apk del autoconf build-base git libtool gnutls-dev libssh2-dev c-ares-dev libxml2-dev sqlite-dev automake cppunit-dev util-macros gettext-dev zlib-dev unzip \
-&& apk add --update --no-cache python3 py3-stem && cd /home && mkdir creatorrc && cd /home/creatorrc && aria2c https://raw.githubusercontent.com/hephaest0s/creatorrc/master/creatorrc.py \
-&& aria2c https://raw.githubusercontent.com/hephaest0s/creatorrc/master/guard_country_resolver.py
-
+ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["bash", "/run/run_aria2.sh"]
-
