@@ -9,13 +9,6 @@
       "port": 16001,
       "listen": "127.0.0.1",
       "protocol": "http",
-      "streamSettings": {
-        "network": "tcp",
-        "tlsSettings": {
-          "allowInsecure": true,
-          "allowInsecureCiphers": true
-        }  
-      },
       "sniffing": {
         "enabled": true,
         "destOverride": [
